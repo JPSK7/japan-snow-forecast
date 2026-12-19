@@ -1,0 +1,1651 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>日本雪場 30 天降雪預測 | Japan Snow Forecast</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #050b16;
+      color: #f1f5f9;
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+    /* iPhone 18 Pro Max logical CSS viewport: 440 x 956 px, without any phone bezel/frame */
+    .app-shell {
+      width: 100%;
+      max-width: 440px;
+      min-height: 956px;
+      margin: 0 auto;
+      background: linear-gradient(180deg, #0b162a 0%, #091224 45%, #070e1c 100%);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      border-left: 1px solid rgba(148, 163, 184, 0.12);
+      border-right: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    @media (max-width: 440px) {
+      .app-shell {
+        border-left: none;
+        border-right: none;
+        min-height: 100dvh;
+      }
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* Custom Leaflet styling */
+    .leaflet-container {
+      background: #0d1b30;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+    }
+    .leaflet-control-attribution {
+      font-size: 9px !important;
+      background: rgba(8, 17, 32, 0.72) !important;
+      color: #94a3b8 !important;
+      padding: 1px 5px !important;
+    }
+    .leaflet-control-attribution a {
+      color: #7dd3fc !important;
+    }
+    .snow-pin {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transform: translate(-50%, -50%);
+      cursor: pointer;
+    }
+    .snow-pin-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 6px;
+      border-radius: 9999px;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.1;
+      white-space: nowrap;
+      border: 1.5px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 3px 10px rgba(2, 6, 23, 0.55);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .snow-pin-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 2px 8px rgba(2, 6, 23, 0.65);
+      transition: transform 0.15s ease;
+    }
+    .snow-pin-dot:hover {
+      transform: scale(1.25);
+    }
+    .snow-pin.is-selected .snow-pin-badge {
+      transform: scale(1.16);
+      border-color: #ffffff;
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.35), 0 6px 16px rgba(2, 6, 23, 0.7);
+      z-index: 999;
+    }
+    .snow-pin-label {
+      margin-top: 2px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(8, 17, 32, 0.86);
+      color: #f8fafc;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+    .glass-card {
+      background: rgba(15, 28, 50, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      backdrop-filter: blur(12px);
+    }
+    .cal-cell {
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .cal-cell:active {
+      transform: scale(0.96);
+    }
+    .cal-cell.is-active {
+      border-color: #38bdf8 !important;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.32);
+    }
+
+    /* Light Mode Theme Overrides (Alpine Daylight Palette) */
+    html[data-theme="light"] {
+      color-scheme: light;
+    }
+    html[data-theme="light"],
+    html[data-theme="light"] body {
+      background-color: #e6eef7;
+      color: #0f172a;
+    }
+    html[data-theme="light"] .app-shell {
+      background: linear-gradient(180deg, #f8fbff 0%, #f1f6fc 48%, #e9f1fa 100%);
+      border-left-color: rgba(15, 23, 42, 0.1);
+      border-right-color: rgba(15, 23, 42, 0.1);
+    }
+    html[data-theme="light"] header {
+      background-color: rgba(248, 251, 255, 0.94) !important;
+      border-bottom-color: rgba(203, 213, 225, 0.9) !important;
+    }
+    html[data-theme="light"] nav {
+      background-color: rgba(248, 251, 255, 0.96) !important;
+      border-top-color: rgba(203, 213, 225, 0.9) !important;
+    }
+    html[data-theme="light"] .glass-card {
+      background: rgba(255, 255, 255, 0.92);
+      border-color: rgba(203, 213, 225, 0.9);
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+    }
+    html[data-theme="light"] #daySpotlight {
+      background: linear-gradient(135deg, #e0f2fe 0%, #ffffff 55%, #ede9fe 100%) !important;
+      border-color: rgba(14, 165, 233, 0.35) !important;
+    }
+    html[data-theme="light"] #searchDropdown {
+      background-color: #ffffff !important;
+      border-color: #cbd5e1 !important;
+    }
+    html[data-theme="light"] #searchDropdown > * {
+      border-color: #e2e8f0 !important;
+    }
+    html[data-theme="light"] #searchDropdown .search-item:hover {
+      background-color: #f1f5f9 !important;
+    }
+    html[data-theme="light"] .text-white {
+      color: #0f172a !important;
+    }
+    html[data-theme="light"] .text-slate-100,
+    html[data-theme="light"] .text-slate-200 {
+      color: #1e293b !important;
+    }
+    html[data-theme="light"] .text-slate-300 {
+      color: #334155 !important;
+    }
+    html[data-theme="light"] .text-slate-400 {
+      color: #64748b !important;
+    }
+    html[data-theme="light"] .text-slate-500 {
+      color: #64748b !important;
+    }
+    html[data-theme="light"] .text-sky-300,
+    html[data-theme="light"] .text-sky-400 {
+      color: #0284c7 !important;
+    }
+    html[data-theme="light"] .text-violet-300,
+    html[data-theme="light"] .text-violet-200 {
+      color: #6d28d9 !important;
+    }
+    html[data-theme="light"] .text-amber-300 {
+      color: #b45309 !important;
+    }
+    html[data-theme="light"] .text-emerald-300 {
+      color: #047857 !important;
+    }
+    html[data-theme="light"] .text-indigo-200 {
+      color: #4338ca !important;
+    }
+    html[data-theme="light"] .bg-slate-900\/90,
+    html[data-theme="light"] .bg-slate-900\/80,
+    html[data-theme="light"] .bg-slate-900\/70,
+    html[data-theme="light"] .bg-slate-900 {
+      background-color: #ffffff !important;
+    }
+    html[data-theme="light"] .bg-slate-950\/80,
+    html[data-theme="light"] .bg-slate-950\/70,
+    html[data-theme="light"] .bg-slate-950\/60,
+    html[data-theme="light"] .bg-slate-950\/50 {
+      background-color: rgba(241, 245, 249, 0.92) !important;
+    }
+    html[data-theme="light"] .bg-slate-800\/80,
+    html[data-theme="light"] .bg-slate-800 {
+      background-color: #e2e8f0 !important;
+    }
+    html[data-theme="light"] .border-slate-800\/90,
+    html[data-theme="light"] .border-slate-800\/80,
+    html[data-theme="light"] .border-slate-800,
+    html[data-theme="light"] .border-slate-700\/90,
+    html[data-theme="light"] .border-slate-700\/80,
+    html[data-theme="light"] .border-slate-700\/70,
+    html[data-theme="light"] .border-slate-700\/60 {
+      border-color: #cbd5e1 !important;
+    }
+    /* Keep white text on solid accent icons/badges in light mode */
+    html[data-theme="light"] .bg-gradient-to-br.from-sky-400 .text-white,
+    html[data-theme="light"] .snow-pin-badge {
+      color: #ffffff !important;
+    }
+    html[data-theme="light"] .bg-sky-500.text-slate-950 {
+      color: #ffffff !important;
+      background-color: #0284c7 !important;
+    }
+    html[data-theme="light"] .cal-cell.bg-violet-500\/30 {
+      background-color: rgba(139, 92, 246, 0.16) !important;
+      border-color: rgba(124, 58, 237, 0.45) !important;
+      color: #4c1d95 !important;
+    }
+    html[data-theme="light"] .cal-cell.bg-sky-500\/25 {
+      background-color: rgba(14, 165, 233, 0.16) !important;
+      border-color: rgba(2, 132, 199, 0.4) !important;
+      color: #0c4a6e !important;
+    }
+    html[data-theme="light"] .cal-cell.bg-sky-900\/45 {
+      background-color: rgba(186, 230, 253, 0.45) !important;
+      border-color: rgba(56, 189, 248, 0.4) !important;
+      color: #0369a1 !important;
+    }
+    html[data-theme="light"] .snow-pin-label {
+      background: rgba(255, 255, 255, 0.94);
+      color: #0f172a;
+      border-color: rgba(148, 163, 184, 0.55);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15);
+    }
+    html[data-theme="light"] .leaflet-container {
+      background: #dbeafe;
+    }
+    html[data-theme="light"] .leaflet-control-attribution {
+      background: rgba(255, 255, 255, 0.85) !important;
+      color: #475569 !important;
+    }
+    html[data-theme="light"] .leaflet-control-attribution a {
+      color: #0284c7 !important;
+    }
+    html[data-theme="light"] #toastText {
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Sticky Header + Search -->
+    <header class="sticky top-0 z-30 bg-[#0a1426]/95 backdrop-blur-md border-b border-slate-800/80 px-4 pt-3.5 pb-2.5">
+      <div class="flex items-center justify-between mb-2.5">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center shadow-lg shadow-sky-500/20">
+            <i data-lucide="snowflake" class="w-4 h-4 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-[15px] font-bold tracking-tight text-white leading-tight">日本雪場降雪預測</h1>
+            <p class="text-[11px] text-slate-400 leading-tight">未來 30 天雪況 · 2026/12/20 – 2027/01/18</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="themeToggleBtn" type="button" aria-label="切換淺色或深色模式" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 text-[11px] font-medium text-slate-200 transition">
+            <span id="themeToggleIcon" class="flex items-center"><i data-lucide="sun" class="w-3.5 h-3.5 text-amber-300"></i></span>
+            <span id="themeToggleLabel">淺色</span>
+          </button>
+          <button id="refreshLiveBtn" type="button" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 text-[11px] font-medium text-sky-300 transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>更新</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Search Bar -->
+      <div class="relative">
+        <div class="flex items-center bg-slate-900/90 border border-slate-700/80 focus-within:border-sky-400 rounded-xl px-3 py-2 transition">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 shrink-0 mr-2"></i>
+          <input
+            id="searchInput"
+            type="text"
+            autocomplete="off"
+            placeholder="搜尋雪場（例：志賀高原、GALA湯澤、二世古、Hakuba）"
+            class="w-full bg-transparent text-[13px] text-white placeholder-slate-400 focus:outline-none"
+          />
+          <button id="clearSearchBtn" type="button" aria-label="清除搜尋" class="hidden ml-1 p-0.5 rounded-full text-slate-400 hover:text-white hover:bg-slate-700">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <!-- Live Autocomplete Dropdown -->
+        <div id="searchDropdown" class="hidden absolute left-0 right-0 mt-1.5 max-h-72 overflow-y-auto rounded-xl bg-[#0e1b33] border border-slate-700/90 shadow-2xl z-40 divide-y divide-slate-800/80">
+        </div>
+      </div>
+
+      <!-- Region Filter Pills -->
+      <div id="regionPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar mt-2.5 pb-0.5">
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 pb-20">
+      <!-- TAB 1: Map & 30-Day Forecast -->
+      <section id="tabExplore" class="block">
+        <!-- Interactive Map Card -->
+        <div class="px-4 pt-3">
+          <div class="relative rounded-2xl overflow-hidden border border-slate-700/70 shadow-xl bg-slate-900">
+            <div id="japanMap" style="height: 310px; width: 100%;" class="transition-all duration-300"></div>
+
+            <!-- Quick Map Region Jump Overlay -->
+            <div class="absolute top-2.5 left-2.5 z-[400] flex items-center gap-1 bg-slate-950/80 backdrop-blur-md p-1 rounded-xl border border-slate-700/70">
+              <button type="button" data-zoom-region="japan" class="map-jump-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/25 text-sky-300 transition">全日本</button>
+              <button type="button" data-zoom-region="hokkaido" class="map-jump-btn px-2 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white transition">北海道</button>
+              <button type="button" data-zoom-region="yuzawa-nagano" class="map-jump-btn px-2 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white transition">湯澤・長野</button>
+            </div>
+
+            <!-- Map Expand / Collapse Toggle -->
+            <button id="toggleMapSizeBtn" type="button" class="absolute top-2.5 right-2.5 z-[400] flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 backdrop-blur-md border border-slate-700/70 text-[11px] font-medium text-slate-200 transition">
+              <i id="mapSizeIcon" data-lucide="maximize-2" class="w-3.5 h-3.5 text-sky-400"></i>
+              <span id="mapSizeLabel">放大地圖</span>
+            </button>
+
+            <!-- Map Legend -->
+            <div class="absolute bottom-2.5 left-2.5 z-[400] flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-950/80 backdrop-blur-md border border-slate-700/60 text-[10px] text-slate-300">
+              <span class="font-semibold text-slate-200">30天總降雪</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-violet-400"></span>300cm+</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400"></span>150cm+</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-400"></span>&lt;150cm</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Selected Resort Forecast Header Card -->
+        <div class="px-4 mt-3.5">
+          <div class="glass-card rounded-2xl p-4">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span id="resortRegionBadge" class="px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-[10px] font-semibold">新潟・越後湯澤</span>
+                  <span id="resortSpecialTag" class="hidden px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[10px] font-semibold"></span>
+                </div>
+                <h2 id="resortTitleZh" class="text-[20px] font-extrabold text-white tracking-tight mt-1 leading-snug">GALA 湯澤滑雪場</h2>
+                <p id="resortTitleSub" class="text-[11px] text-slate-400 truncate">ガーラ湯沢 · GALA Yuzawa</p>
+              </div>
+              <button id="favoriteBtn" type="button" aria-label="收藏雪場" class="shrink-0 w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-700/80 flex items-center justify-center text-slate-400 hover:text-amber-400 transition">
+                <i id="favoriteIcon" data-lucide="star" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- Elevation & Live Data Source Row -->
+            <div class="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-800/90 text-[11px]">
+              <div class="flex items-center gap-1.5 text-slate-300">
+                <i data-lucide="mountain" class="w-3.5 h-3.5 text-sky-400"></i>
+                <span id="resortElevationText">山麓 358m — 山頂 1,181m</span>
+              </div>
+              <div id="dataSourceBadge" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 text-[10px] font-medium">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span>載入預報中...</span>
+              </div>
+            </div>
+
+            <!-- Altitude Band Selector -->
+            <div class="grid grid-cols-3 gap-1.5 mt-3 bg-slate-950/60 p-1 rounded-xl border border-slate-800/80">
+              <button type="button" data-band="top" class="band-btn py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 transition">山頂 Top</button>
+              <button type="button" data-band="mid" class="band-btn py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500 text-slate-950 transition">中腹 Mid</button>
+              <button type="button" data-band="base" class="band-btn py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 transition">山麓 Base</button>
+            </div>
+
+            <!-- 4 KPI Metrics -->
+            <div class="grid grid-cols-4 gap-2 mt-3">
+              <div class="rounded-xl bg-slate-900/80 border border-slate-800/90 p-2.5 text-center">
+                <p class="text-[10px] text-slate-400">未來 3 天</p>
+                <p id="kpi3d" class="text-[16px] font-extrabold text-sky-300 mt-0.5">--</p>
+                <p class="text-[10px] text-slate-500">cm</p>
+              </div>
+              <div class="rounded-xl bg-slate-900/80 border border-slate-800/90 p-2.5 text-center">
+                <p class="text-[10px] text-slate-400">未來 7 天</p>
+                <p id="kpi7d" class="text-[16px] font-extrabold text-sky-400 mt-0.5">--</p>
+                <p class="text-[10px] text-slate-500">cm</p>
+              </div>
+              <div class="rounded-xl bg-slate-900/80 border border-slate-800/90 p-2.5 text-center">
+                <p class="text-[10px] text-slate-400">30 天總計</p>
+                <p id="kpi30d" class="text-[16px] font-extrabold text-violet-300 mt-0.5">--</p>
+                <p class="text-[10px] text-slate-500">cm</p>
+              </div>
+              <div class="rounded-xl bg-slate-900/80 border border-slate-800/90 p-2.5 text-center">
+                <p class="text-[10px] text-slate-400">最佳粉雪日</p>
+                <p id="kpiBestDay" class="text-[13px] font-bold text-amber-300 mt-1 leading-tight">--</p>
+                <p id="kpiBestCm" class="text-[10px] text-slate-400">-- cm</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 30-Day Snowfall Chart Section -->
+        <div class="px-4 mt-3.5">
+          <div class="glass-card rounded-2xl p-4">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-[14px] font-bold text-white">降雪量與氣溫走勢</h3>
+                <p id="chartSubtitle" class="text-[10px] text-slate-400 mt-0.5">點擊長條可查看當日詳細雪況</p>
+              </div>
+              <div class="flex items-center bg-slate-950/70 p-0.5 rounded-lg border border-slate-800">
+                <button type="button" data-range="7" class="range-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-400 transition">7天</button>
+                <button type="button" data-range="14" class="range-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-400 transition">14天</button>
+                <button type="button" data-range="30" class="range-btn px-2 py-1 rounded-md text-[11px] font-semibold bg-sky-500 text-slate-950 transition">30天</button>
+              </div>
+            </div>
+
+            <div class="relative h-52 w-full">
+              <canvas id="snowChart"></canvas>
+            </div>
+
+            <div class="flex items-center justify-between mt-2.5 pt-2 border-t border-slate-800/80 text-[10px] text-slate-400">
+              <div class="flex items-center gap-3">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-violet-400 inline-block"></span>粉雪爆發 (25cm+)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-400 inline-block"></span>一般降雪</span>
+              </div>
+              <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-amber-300 inline-block"></span>均溫 (°C)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Selected Day Spotlight Card -->
+        <div class="px-4 mt-3.5">
+          <div id="daySpotlight" class="rounded-2xl bg-gradient-to-br from-sky-950/80 via-slate-900/90 to-indigo-950/80 border border-sky-500/30 p-3.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span id="spotDate" class="text-[14px] font-bold text-white">12/20 (日)</span>
+                <span id="spotModelBadge" class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-500/20 text-sky-300">數值氣象預報</span>
+              </div>
+              <span id="spotQuality" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-500/25 text-violet-200">乾粉雪</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2 mt-2.5 text-center">
+              <div class="bg-slate-950/50 rounded-xl py-2 px-1">
+                <p class="text-[10px] text-slate-400">預測降雪</p>
+                <p id="spotSnow" class="text-[15px] font-extrabold text-sky-300 mt-0.5">0 cm</p>
+              </div>
+              <div class="bg-slate-950/50 rounded-xl py-2 px-1">
+                <p class="text-[10px] text-slate-400">最高 / 最低溫</p>
+                <p id="spotTemp" class="text-[13px] font-bold text-white mt-0.5">-2° / -8°</p>
+              </div>
+              <div class="bg-slate-950/50 rounded-xl py-2 px-1">
+                <p class="text-[10px] text-slate-400">最大陣風</p>
+                <p id="spotWind" class="text-[13px] font-bold text-slate-200 mt-0.5">18 km/h</p>
+              </div>
+              <div class="bg-slate-950/50 rounded-xl py-2 px-1">
+                <p class="text-[10px] text-slate-400">天氣狀況</p>
+                <p id="spotWeather" class="text-[12px] font-semibold text-slate-200 mt-0.5">中雪</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 30-Day Calendar / List Toggle Section -->
+        <div class="px-4 mt-3.5">
+          <div class="glass-card rounded-2xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-[14px] font-bold text-white">一個月每日降雪明細</h3>
+              <div class="flex items-center bg-slate-950/70 p-0.5 rounded-lg border border-slate-800">
+                <button type="button" data-view="calendar" class="view-mode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-500 text-slate-950 transition">月曆熱圖</button>
+                <button type="button" data-view="list" class="view-mode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-400 transition">列表檢視</button>
+              </div>
+            </div>
+
+            <!-- Calendar Heatmap View -->
+            <div id="calendarView">
+              <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-400 mb-1.5">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div id="calendarGrid" class="grid grid-cols-7 gap-1.5">
+              </div>
+              <p class="text-[10px] text-slate-500 mt-2.5 leading-relaxed">
+                註：前 16 天採用 Open-Meteo 高解析數值氣象預報；第 17–30 天（虛線標記）結合海拔、緯度與日本海側冬季氣候模型推估，供中長期行程規劃參考。
+              </p>
+            </div>
+
+            <!-- Daily List View -->
+            <div id="listView" class="hidden space-y-1.5">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: All Resorts Ranking & Comparison -->
+      <section id="tabRanking" class="hidden px-4 pt-3.5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-[16px] font-bold text-white">日本雪場降雪排行</h2>
+            <p class="text-[11px] text-slate-400">點選任一雪場即可跳轉地圖並查看 30 天預報</p>
+          </div>
+        </div>
+
+        <!-- Sort Controls -->
+        <div class="grid grid-cols-3 gap-1.5 mb-3 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+          <button type="button" data-sort="snow30" class="sort-btn py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500 text-slate-950 transition">30天總降雪</button>
+          <button type="button" data-sort="snow7" class="sort-btn py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 transition">未來7天</button>
+          <button type="button" data-sort="topElev" class="sort-btn py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 transition">最高海拔</button>
+        </div>
+
+        <div id="rankingList" class="space-y-2">
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Fixed Navigation (inside 440px shell) -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[440px] z-30 bg-[#081121]/95 backdrop-blur-md border-t border-slate-800/90 px-4 py-2">
+      <div class="grid grid-cols-2 gap-2">
+        <button id="navExploreBtn" type="button" class="flex items-center justify-center gap-2 py-2 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[12px] font-bold transition">
+          <i data-lucide="map" class="w-4 h-4"></i>
+          <span>地圖與 30 天預測</span>
+        </button>
+        <button id="navRankingBtn" type="button" class="flex items-center justify-center gap-2 py-2 rounded-xl bg-slate-900/70 text-slate-400 border border-slate-800 text-[12px] font-semibold hover:text-white transition">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>雪場降雪排行</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Toast Notification -->
+    <div id="toastBox" class="pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200">
+      <div id="toastText" class="px-3.5 py-2 rounded-xl bg-slate-900/95 border border-sky-500/40 text-[12px] font-medium text-sky-100 shadow-2xl whitespace-nowrap"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. VERIFIED JAPAN SKI RESORT DATABASE (22 Major Resorts)
+    // Coordinates & Elevations grounded from Wikipedia / Wikidata / Sknowed / Snow-Online
+    // =========================================================================
+    const RESORTS = [
+      // Hokkaido
+      { id: 'niseko-hirafu', nameZh: '二世古格蘭比羅夫', nameJa: 'ニセコグラン・ヒラフ', nameEn: 'Niseko Grand Hirafu', region: 'hokkaido', regionLabel: '北海道', pref: '北海道・倶知安', lat: 42.8635, lng: 140.6981, baseElev: 260, topElev: 1200, snowFactor: 1.48, baseTemp: -6.5 },
+      { id: 'rusutsu', nameZh: '留壽都渡假村', nameJa: 'ルスツリゾート', nameEn: 'Rusutsu Resort', region: 'hokkaido', regionLabel: '北海道', pref: '北海道・留壽都', lat: 42.7497, lng: 140.9033, baseElev: 400, topElev: 994, snowFactor: 1.38, baseTemp: -6.2 },
+      { id: 'kiroro', nameZh: '喜樂樂滑雪場', nameJa: 'キロロリゾート', nameEn: 'Kiroro Resort', region: 'hokkaido', regionLabel: '北海道', pref: '北海道・赤井川', lat: 43.0622, lng: 141.0097, baseElev: 570, topElev: 1180, snowFactor: 1.62, baseTemp: -6.8 },
+      { id: 'furano', nameZh: '富良野滑雪場', nameJa: '富良野スキー場', nameEn: 'Furano Ski Resort', region: 'hokkaido', regionLabel: '北海道', pref: '北海道・富良野', lat: 43.3240, lng: 142.3520, baseElev: 245, topElev: 1209, snowFactor: 1.05, baseTemp: -8.5 },
+      { id: 'tomamu', nameZh: '星野渡假村 Tomamu', nameJa: '星野リゾート トマム', nameEn: 'Hoshino Resorts Tomamu', region: 'hokkaido', regionLabel: '北海道', pref: '北海道・占冠', lat: 43.0631, lng: 142.6308, baseElev: 540, topElev: 1239, snowFactor: 0.92, baseTemp: -9.2 },
+      { id: 'sapporo-teine', nameZh: '札幌手稻滑雪場', nameJa: 'サッポロテイネ', nameEn: 'Sapporo Teine', region: 'hokkaido', regionLabel: '北海道', pref: '北海道・札幌', lat: 43.0840, lng: 141.2050, baseElev: 340, topElev: 1023, snowFactor: 1.18, baseTemp: -5.8 },
+
+      // Tohoku
+      { id: 'appi-kogen', nameZh: '安比高原滑雪場', nameJa: '安比高原スキー場', nameEn: 'Appi Kogen', region: 'tohoku', regionLabel: '東北', pref: '岩手縣・八幡平', lat: 40.0020, lng: 140.9700, baseElev: 500, topElev: 1328, snowFactor: 1.15, baseTemp: -5.5 },
+      { id: 'geto-kogen', nameZh: '夏油高原滑雪場', nameJa: '夏油高原スキー場', nameEn: 'Geto Kogen', region: 'tohoku', regionLabel: '東北', pref: '岩手縣・北上', lat: 39.2383, lng: 140.8974, baseElev: 633, topElev: 1074, snowFactor: 1.56, baseTemp: -4.8 },
+      { id: 'zao-onsen', nameZh: '山形藏王溫泉滑雪場', nameJa: '蔵王温泉スキー場', nameEn: 'Zao Onsen', region: 'tohoku', regionLabel: '東北', pref: '山形縣・山形', lat: 38.1673, lng: 140.3942, baseElev: 780, topElev: 1661, snowFactor: 1.18, baseTemp: -5.2 },
+      { id: 'nekoma-mountain', nameZh: '星野貓魔山滑雪場', nameJa: '星野リゾート ネコマ マウンテン', nameEn: 'Nekoma Mountain', region: 'tohoku', regionLabel: '東北', pref: '福島縣・磐梯', lat: 37.6035, lng: 140.0340, baseElev: 703, topElev: 1373, snowFactor: 1.12, baseTemp: -3.8 },
+
+      // Niigata / Echigo-Yuzawa
+      { id: 'gala-yuzawa', nameZh: 'GALA 湯澤滑雪場', nameJa: 'ガーラ湯沢スキー場', nameEn: 'GALA Yuzawa', region: 'niigata', regionLabel: '新潟・湯澤', pref: '新潟縣・越後湯澤', lat: 36.9505, lng: 138.7995, baseElev: 358, topElev: 1181, snowFactor: 1.34, baseTemp: -1.8 },
+      { id: 'ishiuchi-maruyama', nameZh: '石打丸山滑雪場', nameJa: '石打丸山スキー場', nameEn: 'Ishiuchi Maruyama', region: 'niigata', regionLabel: '新潟・湯澤', pref: '新潟縣・南魚沼', lat: 36.9708, lng: 138.7938, baseElev: 257, topElev: 923, snowFactor: 1.28, baseTemp: -1.5 },
+      { id: 'naspa-ski-garden', nameZh: 'NASPA 滑雪公園', nameJa: 'NASPAスキーガーデン', nameEn: 'NASPA Ski Garden', region: 'niigata', regionLabel: '新潟・湯澤', pref: '新潟縣・越後湯澤', lat: 36.9200, lng: 138.8100, baseElev: 430, topElev: 757, snowFactor: 1.24, baseTemp: -1.4, specialTag: '僅限雙板 Ski Only' },
+      { id: 'kagura', nameZh: '神樂滑雪場', nameJa: 'かぐらスキー場', nameEn: 'Kagura Ski Resort', region: 'niigata', regionLabel: '新潟・湯澤', pref: '新潟縣・越後湯澤', lat: 36.8872, lng: 138.7417, baseElev: 620, topElev: 1845, snowFactor: 1.46, baseTemp: -4.2 },
+      { id: 'naeba', nameZh: '苗場滑雪場', nameJa: '苗場スキー場', nameEn: 'Naeba Ski Resort', region: 'niigata', regionLabel: '新潟・湯澤', pref: '新潟縣・越後湯澤', lat: 36.7910, lng: 138.7850, baseElev: 900, topElev: 1789, snowFactor: 1.32, baseTemp: -3.9 },
+      { id: 'myoko-akakura', nameZh: '妙高赤倉溫泉滑雪場', nameJa: '赤倉温泉スキー場', nameEn: 'Myoko Akakura Onsen', region: 'niigata', regionLabel: '新潟・湯澤', pref: '新潟縣・妙高', lat: 36.8964, lng: 138.1692, baseElev: 740, topElev: 1500, snowFactor: 1.54, baseTemp: -3.2 },
+
+      // Nagano
+      { id: 'shiga-kogen', nameZh: '志賀高原滑雪場', nameJa: '志賀高原マウンテンリゾート', nameEn: 'Shiga Kogen', region: 'nagano', regionLabel: '長野', pref: '長野縣・山之內', lat: 36.7370, lng: 138.5132, baseElev: 1340, topElev: 2307, snowFactor: 1.26, baseTemp: -6.4 },
+      { id: 'nozawa-onsen', nameZh: '野澤溫泉滑雪場', nameJa: '野沢温泉スキー場', nameEn: 'Nozawa Onsen', region: 'nagano', regionLabel: '長野', pref: '長野縣・野澤溫泉', lat: 36.9200, lng: 138.4520, baseElev: 565, topElev: 1650, snowFactor: 1.44, baseTemp: -3.4 },
+      { id: 'hakuba-happo', nameZh: '白馬八方尾根滑雪場', nameJa: '白馬八方尾根スキー場', nameEn: 'Hakuba Happo-One', region: 'nagano', regionLabel: '長野', pref: '長野縣・白馬', lat: 36.7019, lng: 137.8372, baseElev: 760, topElev: 1831, snowFactor: 1.38, baseTemp: -3.8 },
+      { id: 'karuizawa-prince', nameZh: '輕井澤王子飯店滑雪場', nameJa: '軽井沢プリンスホテルスキー場', nameEn: 'Karuizawa Prince', region: 'nagano', regionLabel: '長野', pref: '長野縣・輕井澤', lat: 36.3370, lng: 138.6425, baseElev: 940, topElev: 1155, snowFactor: 0.42, baseTemp: -2.2 },
+
+      // Chubu / Kansai
+      { id: 'takasu-snow-park', nameZh: '高鷲滑雪公園', nameJa: '高鷲スノーパーク', nameEn: 'Takasu Snow Park', region: 'chubu', regionLabel: '中部・關西', pref: '岐阜縣・郡上', lat: 35.9992, lng: 136.8671, baseElev: 950, topElev: 1537, snowFactor: 0.96, baseTemp: -2.4 },
+      { id: 'biwako-valley', nameZh: '琵琶湖山谷滑雪場', nameJa: 'びわ湖バレイ', nameEn: 'Biwako Valley', region: 'chubu', regionLabel: '中部・關西', pref: '滋賀縣・大津', lat: 35.2029, lng: 135.9071, baseElev: 950, topElev: 1174, snowFactor: 0.62, baseTemp: -1.1 }
+    ];
+
+    const REGIONS = [
+      { id: 'all', label: '全部' },
+      { id: 'hokkaido', label: '北海道' },
+      { id: 'tohoku', label: '東北' },
+      { id: 'niigata', label: '新潟・湯澤' },
+      { id: 'nagano', label: '長野' },
+      { id: 'chubu', label: '中部・關西' },
+      { id: 'favorites', label: '★ 收藏' }
+    ];
+
+    const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+    const BASE_DATE_STR = '2026-12-20';
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      selectedResortId: 'gala-yuzawa',
+      activeRegion: 'all',
+      searchQuery: '',
+      altitudeBand: 'mid', // 'top' | 'mid' | 'base'
+      forecastRange: 30,   // 7 | 14 | 30
+      detailViewMode: 'calendar', // 'calendar' | 'list'
+      selectedDayIndex: 0,
+      activeTab: 'explore', // 'explore' | 'ranking'
+      rankingSort: 'snow30', // 'snow30' | 'snow7' | 'topElev'
+      mapExpanded: false,
+      theme: loadTheme(),
+      favorites: loadFavorites(),
+      liveCache: {}, // resortId -> { status: 'live'|'fallback', days: [...] }
+      forecasts: {}  // resortId -> base 30-day mid-altitude array
+    };
+
+    let mapInstance = null;
+    let markersLayer = null;
+    let chartInstance = null;
+    let toastTimer = null;
+
+    // =========================================================================
+    // 3. SAFE LOCALSTORAGE & HELPERS
+    // =========================================================================
+    function loadTheme() {
+      try {
+        const saved = localStorage.getItem('jp_snow_theme_v1');
+        if (saved === 'light' || saved === 'dark') return saved;
+      } catch (e) {}
+      return 'dark';
+    }
+
+    function saveTheme(theme) {
+      try {
+        localStorage.setItem('jp_snow_theme_v1', theme);
+      } catch (e) {}
+    }
+
+    function applyTheme(theme) {
+      state.theme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      const iconWrap = document.getElementById('themeToggleIcon');
+      const labelEl = document.getElementById('themeToggleLabel');
+      if (iconWrap && labelEl) {
+        if (theme === 'light') {
+          iconWrap.innerHTML = '<i data-lucide="moon" class="w-3.5 h-3.5 text-indigo-600"></i>';
+          labelEl.textContent = '深色';
+        } else {
+          iconWrap.innerHTML = '<i data-lucide="sun" class="w-3.5 h-3.5 text-amber-300"></i>';
+          labelEl.textContent = '淺色';
+        }
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+      saveTheme(theme);
+    }
+
+    function loadFavorites() {
+      try {
+        const raw = localStorage.getItem('jp_snow_favorites_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      return ['gala-yuzawa', 'shiga-kogen'];
+    }
+
+    function saveFavorites() {
+      try {
+        localStorage.setItem('jp_snow_favorites_v1', JSON.stringify(state.favorites));
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      const txt = document.getElementById('toastText');
+      if (!box || !txt) return;
+      txt.textContent = msg;
+      box.classList.remove('opacity-0');
+      box.classList.add('opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.remove('opacity-100');
+        box.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    function getDateAtOffset(offsetDays) {
+      const d = new Date(BASE_DATE_STR + 'T00:00:00+09:00');
+      d.setDate(d.getDate() + offsetDays);
+      return d;
+    }
+
+    function formatShortDate(d) {
+      return `${d.getMonth() + 1}/${d.getDate()}`;
+    }
+
+    function formatDateWithWeekday(d) {
+      return `${d.getMonth() + 1}/${d.getDate()} (${WEEKDAYS[d.getDay()]})`;
+    }
+
+    function seededHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0) / 4294967295;
+    }
+
+    function mapWeatherCode(code, snowCm) {
+      if (snowCm >= 20) return { label: '暴雪粉雪', icon: 'cloud-snow' };
+      if (snowCm >= 8) return { label: '中雪', icon: 'cloud-snow' };
+      if (snowCm >= 1) return { label: '小雪', icon: 'snowflake' };
+      if (code === 0 || code === 1) return { label: '晴朗藍天', icon: 'sun' };
+      if (code === 2 || code === 3) return { label: '多雲時陰', icon: 'cloud' };
+      if (code >= 51 && code <= 67) return { label: '雨夾雪', icon: 'cloud-rain' };
+      return { label: '陰時多雲', icon: 'cloud' };
+    }
+
+    function evaluateSnowQuality(snowCm, tMax, tMin) {
+      const avg = (tMax + tMin) / 2;
+      if (snowCm >= 20 && avg <= -4) return { text: '極品乾粉雪', cls: 'bg-violet-500/25 text-violet-200 border border-violet-400/30' };
+      if (snowCm >= 10 && avg <= -2) return { text: '優質粉雪', cls: 'bg-sky-500/25 text-sky-200 border border-sky-400/30' };
+      if (snowCm >= 3 && avg <= 0) return { text: '新雪壓雪佳', cls: 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/25' };
+      if (snowCm >= 1 && avg > 0) return { text: '微濕雪況', cls: 'bg-amber-500/20 text-amber-200 border border-amber-400/25' };
+      if (avg <= -3) return { text: '晴朗乾爽雪道', cls: 'bg-indigo-500/20 text-indigo-200 border border-indigo-400/25' };
+      return { text: '壓雪道穩定', cls: 'bg-slate-700/60 text-slate-200 border border-slate-600/50' };
+    }
+
+    // =========================================================================
+    // 4. 30-DAY CLIMATOLOGY + LIVE OPEN-METEO FORECAST ENGINE
+    // =========================================================================
+    function buildClimatology30Days(resort) {
+      // Realistic Japan winter monsoon wave pattern (Dec 20 - Jan 18)
+      const wavePattern = [
+        0.9, 1.4, 2.1, 1.2, 0.3, 0.1, 0.6,
+        1.8, 2.6, 1.9, 0.7, 0.2, 0.0, 0.8,
+        1.5, 2.3, 1.6, 0.5, 0.1, 0.4, 1.3,
+        2.5, 2.1, 1.1, 0.3, 0.0, 0.7, 1.7,
+        2.2, 1.4
+      ];
+      const days = [];
+      for (let i = 0; i < 30; i++) {
+        const d = getDateAtOffset(i);
+        const h1 = seededHash(`${resort.id}-day-${i}`);
+        const h2 = seededHash(`${resort.id}-temp-${i}`);
+        const h3 = seededHash(`${resort.id}-wind-${i}`);
+
+        const regionalShift = Math.round((resort.lat - 37) * 0.4);
+        const wave = wavePattern[(i + Math.abs(regionalShift)) % wavePattern.length];
+        const rawSnow = Math.max(0, wave * resort.snowFactor * (6.2 + h1 * 5.8) - (h1 < 0.22 ? 4 : 0));
+        const snowCm = rawSnow < 0.8 ? 0 : Math.round(rawSnow);
+
+        // Seasonal cooling toward mid-January
+        const seasonalDrop = (i / 30) * 1.8;
+        const stormCold = snowCm >= 15 ? -2.2 : (snowCm >= 5 ? -1.0 : 1.2);
+        const tMean = resort.baseTemp - seasonalDrop + stormCold + (h2 - 0.5) * 2.8;
+        const tMax = Math.round((tMean + 2.4) * 10) / 10;
+        const tMin = Math.round((tMean - 3.1) * 10) / 10;
+        const wind = Math.round(12 + (snowCm >= 15 ? 16 : 6) + h3 * 14);
+        const weather = mapWeatherCode(snowCm > 0 ? 73 : (h1 > 0.5 ? 1 : 3), snowCm);
+
+        days.push({
+          index: i,
+          date: d,
+          dateStr: formatShortDate(d),
+          dateFull: formatDateWithWeekday(d),
+          snowCm,
+          tMax,
+          tMin,
+          wind,
+          weatherLabel: weather.label,
+          source: i < 16 ? 'climate_fallback' : 'climate_trend'
+        });
+      }
+      return days;
+    }
+
+    function initAllForecasts() {
+      RESORTS.forEach((r) => {
+        state.forecasts[r.id] = buildClimatology30Days(r);
+      });
+    }
+
+    async function fetchLiveOpenMeteo(resort, forceRefresh = false) {
+      const cached = state.liveCache[resort.id];
+      if (cached && !forceRefresh) {
+        updateDataSourceBadge(cached.status);
+        return;
+      }
+
+      const badge = document.getElementById('dataSourceBadge');
+      if (badge) {
+        badge.className = 'flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/25 text-[10px] font-medium';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span><span>同步即時預報...</span>';
+      }
+
+      const midElev = Math.round((resort.baseElev + resort.topElev) / 2);
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${resort.lat}&longitude=${resort.lng}&elevation=${midElev}&daily=snowfall_sum,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,weather_code&forecast_days=16&timezone=Asia%2FTokyo`;
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5500);
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const json = await res.json();
+        if (!json.daily || !Array.isArray(json.daily.time)) throw new Error('Invalid payload');
+
+        const base30 = buildClimatology30Days(resort);
+        const daily = json.daily;
+        const count = Math.min(16, daily.time.length);
+        for (let i = 0; i < count; i++) {
+          const snow = Math.max(0, Math.round((Number(daily.snowfall_sum[i]) || 0) * 10) / 10);
+          const snowRounded = snow < 0.5 ? 0 : Math.round(snow);
+          const tMax = Number.isFinite(daily.temperature_2m_max[i]) ? Math.round(daily.temperature_2m_max[i] * 10) / 10 : base30[i].tMax;
+          const tMin = Number.isFinite(daily.temperature_2m_min[i]) ? Math.round(daily.temperature_2m_min[i] * 10) / 10 : base30[i].tMin;
+          const wind = Number.isFinite(daily.wind_speed_10m_max[i]) ? Math.round(daily.wind_speed_10m_max[i]) : base30[i].wind;
+          const wCode = daily.weather_code ? daily.weather_code[i] : 3;
+          const weather = mapWeatherCode(wCode, snowRounded);
+
+          base30[i] = {
+            ...base30[i],
+            snowCm: snowRounded,
+            tMax,
+            tMin,
+            wind,
+            weatherLabel: weather.label,
+            source: 'live_nwp'
+          };
+        }
+
+        state.forecasts[resort.id] = base30;
+        state.liveCache[resort.id] = { status: 'live', updatedAt: Date.now() };
+        if (state.selectedResortId === resort.id) {
+          renderSelectedResort();
+          updateMapMarkers();
+          updateDataSourceBadge('live');
+        }
+      } catch (err) {
+        state.liveCache[resort.id] = { status: 'fallback', updatedAt: Date.now() };
+        if (state.selectedResortId === resort.id) {
+          updateDataSourceBadge('fallback');
+        }
+      }
+    }
+
+    function updateDataSourceBadge(status) {
+      const badge = document.getElementById('dataSourceBadge');
+      if (!badge) return;
+      if (status === 'live') {
+        badge.className = 'flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 text-[10px] font-medium';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>16天即時 + 14天推估</span>';
+      } else {
+        badge.className = 'flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/25 text-[10px] font-medium';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>30天氣候模型推估</span>';
+      }
+    }
+
+    // Adjust forecast for Top / Mid / Base elevation band
+    function getAdjustedForecast(resort, band) {
+      const midDays = state.forecasts[resort.id] || [];
+      const midElev = (resort.baseElev + resort.topElev) / 2;
+      const targetElev = band === 'top' ? resort.topElev : (band === 'base' ? resort.baseElev : midElev);
+      const deltaElev = targetElev - midElev; // meters
+      const tempDelta = -(deltaElev / 100) * 0.65; // -0.65°C per +100m
+      const snowMult = band === 'top' ? 1.24 : (band === 'base' ? 0.78 : 1.0);
+
+      return midDays.map((day) => {
+        const adjTMax = Math.round((day.tMax + tempDelta) * 10) / 10;
+        const adjTMin = Math.round((day.tMin + tempDelta) * 10) / 10;
+        // If base gets too warm (>2.5°C max), reduce snow retention
+        const warmPenalty = adjTMax > 2.5 ? 0.55 : (adjTMax > 1.0 ? 0.8 : 1.0);
+        const adjSnow = Math.round(day.snowCm * snowMult * warmPenalty);
+        return {
+          ...day,
+          snowCm: adjSnow,
+          tMax: adjTMax,
+          tMin: adjTMin,
+          wind: band === 'top' ? Math.round(day.wind * 1.22) : (band === 'base' ? Math.round(day.wind * 0.85) : day.wind)
+        };
+      });
+    }
+
+    function getResortTotals(resort, band = 'mid') {
+      const days = getAdjustedForecast(resort, band);
+      const sum3 = days.slice(0, 3).reduce((acc, d) => acc + d.snowCm, 0);
+      const sum7 = days.slice(0, 7).reduce((acc, d) => acc + d.snowCm, 0);
+      const sum30 = days.reduce((acc, d) => acc + d.snowCm, 0);
+      let best = days[0] || { dateStr: '--', snowCm: 0 };
+      days.forEach((d) => {
+        if (d.snowCm > best.snowCm) best = d;
+      });
+      return { sum3, sum7, sum30, best };
+    }
+
+    // =========================================================================
+    // 5. LEAFLET INTERACTIVE MAP (KEYLESS ARCGIS WORLD TOPO TILES)
+    // =========================================================================
+    function initMap() {
+      mapInstance = L.map('japanMap', {
+        center: [39.5, 139.5],
+        zoom: 4.75,
+        zoomSnap: 0.25,
+        zoomControl: false,
+        attributionControl: true
+      });
+
+      L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 15,
+        minZoom: 4,
+        attribution: 'Esri World Topo'
+      }).addTo(mapInstance);
+
+      L.control.zoom({ position: 'bottomright' }).addTo(mapInstance);
+      markersLayer = L.layerGroup().addTo(mapInstance);
+      mapInstance.on('zoomend', () => updateMapMarkers());
+      updateMapMarkers();
+    }
+
+    function getFilteredResorts() {
+      return RESORTS.filter((r) => {
+        if (state.activeRegion === 'favorites') {
+          return state.favorites.includes(r.id);
+        }
+        if (state.activeRegion !== 'all' && r.region !== state.activeRegion) {
+          return false;
+        }
+        return true;
+      });
+    }
+
+    function updateMapMarkers() {
+      if (!markersLayer) return;
+      markersLayer.clearLayers();
+      const visible = getFilteredResorts();
+      const listToShow = visible.length > 0 ? visible : RESORTS;
+
+      listToShow.forEach((resort) => {
+        const totals = getResortTotals(resort, state.altitudeBand);
+        const isSelected = resort.id === state.selectedResortId;
+        let bg = '#475569';
+        let text = '#f8fafc';
+        if (totals.sum30 >= 300) {
+          bg = '#8b5cf6';
+        } else if (totals.sum30 >= 150) {
+          bg = '#0ea5e9';
+        }
+
+        const currentZoom = mapInstance ? mapInstance.getZoom() : 5;
+        const showFullPill = isSelected || currentZoom >= 6.5;
+        const iconHtml = showFullPill
+          ? `
+            <div class="snow-pin ${isSelected ? 'is-selected' : ''}" title="${resort.nameZh} (${totals.sum30}cm)">
+              <div class="snow-pin-badge" style="background:${bg};color:${text};">
+                <span>❄</span><span>${totals.sum30}cm</span>
+              </div>
+              ${isSelected ? `<div class="snow-pin-label">${resort.nameZh}</div>` : ''}
+            </div>
+          `
+          : `
+            <div class="snow-pin" title="${resort.nameZh} (${totals.sum30}cm)">
+              <div class="snow-pin-dot" style="background:${bg};"></div>
+            </div>
+          `;
+
+        const customIcon = L.divIcon({
+          html: iconHtml,
+          className: '',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        });
+
+        const marker = L.marker([resort.lat, resort.lng], {
+          icon: customIcon,
+          zIndexOffset: isSelected ? 1000 : 100
+        });
+
+        marker.on('click', () => {
+          selectResort(resort.id, true);
+        });
+
+        marker.addTo(markersLayer);
+      });
+    }
+
+    function flyToRegionPreset(preset) {
+      if (!mapInstance) return;
+      if (preset === 'japan') {
+        mapInstance.flyTo([39.5, 139.5], 4.75, { duration: 0.7 });
+      } else if (preset === 'hokkaido') {
+        mapInstance.flyTo([42.95, 141.45], 7, { duration: 0.7 });
+      } else if (preset === 'yuzawa-nagano') {
+        mapInstance.flyTo([36.82, 138.48], 9, { duration: 0.7 });
+      }
+      document.querySelectorAll('.map-jump-btn').forEach((btn) => {
+        const active = btn.dataset.zoomRegion === preset;
+        btn.className = active
+          ? 'map-jump-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/25 text-sky-300 transition'
+          : 'map-jump-btn px-2 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white transition';
+      });
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING
+    // =========================================================================
+    function renderRegionPills() {
+      const container = document.getElementById('regionPills');
+      if (!container) return;
+      container.innerHTML = REGIONS.map((reg) => {
+        const count = reg.id === 'all'
+          ? RESORTS.length
+          : (reg.id === 'favorites'
+            ? state.favorites.length
+            : RESORTS.filter((r) => r.region === reg.id).length);
+        const isActive = state.activeRegion === reg.id;
+        return `
+          <button
+            type="button"
+            data-region="${reg.id}"
+            class="region-pill shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition ${
+              isActive
+                ? 'bg-sky-500 text-slate-950 border-sky-400 shadow-sm shadow-sky-500/30'
+                : 'bg-slate-900/80 text-slate-300 border-slate-700/80 hover:border-slate-500'
+            }"
+          >
+            ${reg.label} <span class="${isActive ? 'text-slate-900/80' : 'text-slate-500'} ml-0.5">${count}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderSearchDropdown(query) {
+      const dropdown = document.getElementById('searchDropdown');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (!dropdown || !clearBtn) return;
+
+      const q = query.trim().toLowerCase();
+      if (!q) {
+        dropdown.classList.add('hidden');
+        clearBtn.classList.add('hidden');
+        return;
+      }
+      clearBtn.classList.remove('hidden');
+
+      const matches = RESORTS.filter((r) => {
+        const hay = `${r.nameZh} ${r.nameJa} ${r.nameEn} ${r.pref} ${r.regionLabel}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      if (matches.length === 0) {
+        dropdown.innerHTML = `<div class="px-3.5 py-4 text-center text-[12px] text-slate-400">找不到符合「${query}」的雪場，試試輸入地區名如「北海道」或「湯澤」</div>`;
+      } else {
+        dropdown.innerHTML = matches.map((r) => {
+          const totals = getResortTotals(r, state.altitudeBand);
+          return `
+            <button type="button" data-pick-resort="${r.id}" class="search-item w-full text-left px-3.5 py-2.5 hover:bg-slate-800/90 flex items-center justify-between gap-2 transition">
+              <div class="min-w-0">
+                <p class="text-[13px] font-bold text-white truncate">${r.nameZh}</p>
+                <p class="text-[10px] text-slate-400 truncate">${r.pref} · ${r.nameJa} · 最高 ${r.topElev}m</p>
+              </div>
+              <div class="shrink-0 text-right">
+                <span class="inline-block px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-[11px] font-bold">${totals.sum30}cm</span>
+                <p class="text-[9px] text-slate-500 mt-0.5">30天預測</p>
+              </div>
+            </button>
+          `;
+        }).join('');
+      }
+      dropdown.classList.remove('hidden');
+    }
+
+    function renderSelectedResort() {
+      const resort = RESORTS.find((r) => r.id === state.selectedResortId) || RESORTS[0];
+      const days = getAdjustedForecast(resort, state.altitudeBand);
+      const totals = getResortTotals(resort, state.altitudeBand);
+
+      document.getElementById('resortRegionBadge').textContent = resort.pref;
+      const specEl = document.getElementById('resortSpecialTag');
+      if (resort.specialTag) {
+        specEl.textContent = resort.specialTag;
+        specEl.classList.remove('hidden');
+      } else {
+        specEl.classList.add('hidden');
+      }
+
+      document.getElementById('resortTitleZh').textContent = resort.nameZh;
+      document.getElementById('resortTitleSub').textContent = `${resort.nameJa} · ${resort.nameEn}`;
+
+      const midElev = Math.round((resort.baseElev + resort.topElev) / 2);
+      const activeElev = state.altitudeBand === 'top' ? resort.topElev : (state.altitudeBand === 'base' ? resort.baseElev : midElev);
+      document.getElementById('resortElevationText').textContent = `山麓 ${resort.baseElev}m — 山頂 ${resort.topElev}m（目前 ${activeElev}m）`;
+
+      // Favorite icon state
+      const isFav = state.favorites.includes(resort.id);
+      const favBtn = document.getElementById('favoriteBtn');
+      const favIcon = document.getElementById('favoriteIcon');
+      if (favBtn && favIcon) {
+        favBtn.className = isFav
+          ? 'shrink-0 w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-300 transition'
+          : 'shrink-0 w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-700/80 flex items-center justify-center text-slate-400 hover:text-amber-300 transition';
+        favIcon.setAttribute('fill', isFav ? 'currentColor' : 'none');
+      }
+
+      // KPIs
+      document.getElementById('kpi3d').textContent = totals.sum3;
+      document.getElementById('kpi7d').textContent = totals.sum7;
+      document.getElementById('kpi30d').textContent = totals.sum30;
+      document.getElementById('kpiBestDay').textContent = totals.best.snowCm > 0 ? totals.best.dateStr : '無強降雪';
+      document.getElementById('kpiBestCm').textContent = totals.best.snowCm > 0 ? `${totals.best.snowCm} cm` : '--';
+
+      // Ensure selectedDayIndex is within current forecastRange
+      if (state.selectedDayIndex >= state.forecastRange) {
+        state.selectedDayIndex = 0;
+      }
+
+      renderChart(days.slice(0, state.forecastRange));
+      renderDaySpotlight(days[state.selectedDayIndex] || days[0]);
+      renderCalendarAndList(days.slice(0, state.forecastRange));
+    }
+
+    function renderChart(daysSlice) {
+      const canvas = document.getElementById('snowChart');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+
+      const labels = daysSlice.map((d) => d.dateStr);
+      const snowData = daysSlice.map((d) => d.snowCm);
+      const avgTemps = daysSlice.map((d) => Math.round(((d.tMax + d.tMin) / 2) * 10) / 10);
+      const isLight = state.theme === 'light';
+      const barColors = daysSlice.map((d, idx) => {
+        const isPicked = idx === state.selectedDayIndex;
+        if (d.snowCm >= 25) return isPicked ? (isLight ? '#6d28d9' : '#c4b5fd') : (isLight ? '#7c3aed' : '#8b5cf6');
+        if (d.snowCm >= 10) return isPicked ? (isLight ? '#0369a1' : '#7dd3fc') : (isLight ? '#0284c7' : '#38bdf8');
+        if (d.snowCm > 0) return isPicked ? (isLight ? '#0ea5e9' : '#bae6fd') : (isLight ? 'rgba(2, 132, 199, 0.35)' : 'rgba(56, 189, 248, 0.45)');
+        return isLight ? 'rgba(148, 163, 184, 0.25)' : 'rgba(148, 163, 184, 0.16)';
+      });
+
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+
+      chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              type: 'bar',
+              label: '降雪量 (cm)',
+              data: snowData,
+              backgroundColor: barColors,
+              borderRadius: 4,
+              maxBarThickness: 16,
+              yAxisID: 'ySnow'
+            },
+            {
+              type: 'line',
+              label: '均溫 (°C)',
+              data: avgTemps,
+              borderColor: isLight ? '#d97706' : '#fcd34d',
+              backgroundColor: isLight ? 'rgba(217, 119, 6, 0.14)' : 'rgba(252, 211, 77, 0.15)',
+              borderWidth: 2,
+              pointRadius: daysSlice.length > 14 ? 1.5 : 3,
+              pointHoverRadius: 5,
+              tension: 0.35,
+              yAxisID: 'yTemp'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          onClick: (_, elements) => {
+            if (elements && elements.length > 0) {
+              state.selectedDayIndex = elements[0].index;
+              renderSelectedResort();
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: isLight ? 'rgba(15, 23, 42, 0.94)' : 'rgba(8, 17, 32, 0.94)',
+              borderColor: isLight ? 'rgba(2, 132, 199, 0.45)' : 'rgba(56, 189, 248, 0.4)',
+              borderWidth: 1,
+              titleColor: '#f8fafc',
+              bodyColor: '#e2e8f0',
+              callbacks: {
+                title: (items) => {
+                  const idx = items[0].dataIndex;
+                  const d = daysSlice[idx];
+                  return `${d.dateFull} · ${d.source === 'live_nwp' ? '數值預報' : '氣候推估'}`;
+                },
+                label: (item) => {
+                  if (item.datasetIndex === 0) return ` 降雪量：${item.raw} cm`;
+                  return ` 平均氣溫：${item.raw}°C`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                color: isLight ? '#475569' : '#94a3b8',
+                font: { size: 10 },
+                maxTicksLimit: daysSlice.length > 14 ? 8 : 7,
+                maxRotation: 0
+              }
+            },
+            ySnow: {
+              position: 'left',
+              beginAtZero: true,
+              suggestedMax: 30,
+              grid: { color: isLight ? 'rgba(148, 163, 184, 0.25)' : 'rgba(148, 163, 184, 0.1)' },
+              ticks: { color: isLight ? '#0284c7' : '#7dd3fc', font: { size: 10 }, callback: (v) => v + 'cm' }
+            },
+            yTemp: {
+              position: 'right',
+              grid: { display: false },
+              ticks: { color: isLight ? '#b45309' : '#fcd34d', font: { size: 10 }, callback: (v) => v + '°' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderDaySpotlight(day) {
+      if (!day) return;
+      document.getElementById('spotDate').textContent = day.dateFull;
+      const modelEl = document.getElementById('spotModelBadge');
+      if (day.source === 'live_nwp') {
+        modelEl.textContent = 'Open-Meteo 數值預報';
+        modelEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/20 text-emerald-300';
+      } else {
+        modelEl.textContent = day.index < 16 ? '氣候基準推估' : '第 17–30 天趨勢推估';
+        modelEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-500/20 text-indigo-200';
+      }
+
+      const qual = evaluateSnowQuality(day.snowCm, day.tMax, day.tMin);
+      const qEl = document.getElementById('spotQuality');
+      qEl.textContent = qual.text;
+      qEl.className = `px-2 py-0.5 rounded-full text-[10px] font-bold ${qual.cls}`;
+
+      document.getElementById('spotSnow').textContent = `${day.snowCm} cm`;
+      document.getElementById('spotTemp').textContent = `${day.tMax}° / ${day.tMin}°`;
+      document.getElementById('spotWind').textContent = `${day.wind} km/h`;
+      document.getElementById('spotWeather').textContent = day.weatherLabel;
+    }
+
+    function renderCalendarAndList(daysSlice) {
+      // 1) Calendar Grid
+      const grid = document.getElementById('calendarGrid');
+      if (grid) {
+        const firstDayWeekday = daysSlice[0] ? daysSlice[0].date.getDay() : 0;
+        let html = '';
+        for (let pad = 0; pad < firstDayWeekday; pad++) {
+          html += `<div class="h-14 rounded-xl bg-slate-900/25"></div>`;
+        }
+        daysSlice.forEach((d, idx) => {
+          let bgCls = 'bg-slate-900/80 border-slate-800/90 text-slate-300';
+          if (d.snowCm >= 25) bgCls = 'bg-violet-500/30 border-violet-400/50 text-white';
+          else if (d.snowCm >= 12) bgCls = 'bg-sky-500/25 border-sky-400/40 text-sky-100';
+          else if (d.snowCm >= 3) bgCls = 'bg-sky-900/45 border-sky-700/40 text-sky-200';
+
+          const isTrend = d.index >= 16;
+          const activeCls = idx === state.selectedDayIndex ? 'is-active' : '';
+          html += `
+            <button
+              type="button"
+              data-day-idx="${idx}"
+              class="cal-cell h-14 rounded-xl border ${isTrend ? 'border-dashed' : ''} ${bgCls} ${activeCls} flex flex-col items-center justify-center p-1"
+            >
+              <span class="text-[10px] text-slate-300/90 leading-none">${d.dateStr}</span>
+              <span class="text-[12px] font-extrabold mt-1 leading-none">${d.snowCm > 0 ? d.snowCm + 'cm' : '—'}</span>
+              <span class="text-[9px] text-slate-400 mt-0.5 leading-none">${Math.round(d.tMin)}°</span>
+            </button>
+          `;
+        });
+        grid.innerHTML = html;
+      }
+
+      // 2) Daily List
+      const list = document.getElementById('listView');
+      if (list) {
+        const maxSnow = Math.max(25, ...daysSlice.map((d) => d.snowCm));
+        list.innerHTML = daysSlice.map((d, idx) => {
+          const pct = Math.min(100, Math.round((d.snowCm / maxSnow) * 100));
+          const barColor = d.snowCm >= 25 ? 'bg-violet-400' : (d.snowCm >= 10 ? 'bg-sky-400' : 'bg-sky-600/70');
+          const isSelected = idx === state.selectedDayIndex;
+          return `
+            <button
+              type="button"
+              data-day-idx="${idx}"
+              class="list-day-row w-full text-left flex items-center gap-2.5 px-3 py-2 rounded-xl border transition ${
+                isSelected
+                  ? 'bg-sky-500/15 border-sky-400/60'
+                  : 'bg-slate-900/70 border-slate-800/80 hover:border-slate-700'
+              }"
+            >
+              <div class="w-16 shrink-0">
+                <p class="text-[12px] font-bold text-white leading-tight">${d.dateFull}</p>
+                <p class="text-[9px] text-slate-400">${d.weatherLabel}</p>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
+                  <div class="h-full rounded-full ${barColor}" style="width: ${pct}%"></div>
+                </div>
+                <div class="flex items-center justify-between text-[10px] text-slate-400 mt-1">
+                  <span>${d.tMin}° / ${d.tMax}°C</span>
+                  <span>風 ${d.wind} km/h</span>
+                </div>
+              </div>
+              <div class="w-14 shrink-0 text-right">
+                <span class="text-[13px] font-extrabold ${d.snowCm >= 20 ? 'text-violet-300' : (d.snowCm > 0 ? 'text-sky-300' : 'text-slate-500')}">${d.snowCm} cm</span>
+                ${d.snowCm >= 20 ? '<p class="text-[9px] font-bold text-violet-300">粉雪警報</p>' : ''}
+              </div>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderRankingList() {
+      const container = document.getElementById('rankingList');
+      if (!container) return;
+
+      const filtered = getFilteredResorts();
+      const baseList = filtered.length > 0 ? filtered : RESORTS;
+      const enriched = baseList.map((r) => ({
+        resort: r,
+        totals: getResortTotals(r, state.altitudeBand)
+      }));
+
+      enriched.sort((a, b) => {
+        if (state.rankingSort === 'snow7') return b.totals.sum7 - a.totals.sum7;
+        if (state.rankingSort === 'topElev') return b.resort.topElev - a.resort.topElev;
+        return b.totals.sum30 - a.totals.sum30;
+      });
+
+      container.innerHTML = enriched.map((item, idx) => {
+        const { resort, totals } = item;
+        const isFav = state.favorites.includes(resort.id);
+        const rankBadge = idx < 3
+          ? 'bg-gradient-to-br from-sky-400 to-violet-500 text-slate-950'
+          : 'bg-slate-800 text-slate-300';
+        return `
+          <button type="button" data-jump-resort="${resort.id}" class="rank-row w-full text-left glass-card hover:border-sky-500/50 rounded-2xl p-3 flex items-center gap-3 transition">
+            <div class="w-7 h-7 rounded-lg ${rankBadge} flex items-center justify-center text-[12px] font-extrabold shrink-0">${idx + 1}</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-1.5">
+                <p class="text-[13px] font-bold text-white truncate">${resort.nameZh}</p>
+                ${isFav ? '<span class="text-amber-300 text-[11px]">★</span>' : ''}
+              </div>
+              <p class="text-[10px] text-slate-400 truncate">${resort.pref} · 山頂 ${resort.topElev}m · 未來7天 ${totals.sum7}cm</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-[15px] font-extrabold ${totals.sum30 >= 300 ? 'text-violet-300' : 'text-sky-300'}">${totals.sum30} <span class="text-[10px] font-normal text-slate-400">cm</span></p>
+              <p class="text-[9px] text-slate-500">30天預測</p>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 7. USER INTERACTIONS & CONTROLLER
+    // =========================================================================
+    function selectResort(resortId, flyToMap = true) {
+      const resort = RESORTS.find((r) => r.id === resortId);
+      if (!resort) return;
+      state.selectedResortId = resort.id;
+      state.selectedDayIndex = 0;
+
+      if (state.activeTab !== 'explore') {
+        switchTab('explore');
+      }
+
+      renderSelectedResort();
+      updateMapMarkers();
+      fetchLiveOpenMeteo(resort);
+
+      if (flyToMap && mapInstance) {
+        mapInstance.flyTo([resort.lat, resort.lng], Math.max(mapInstance.getZoom(), 8), { duration: 0.7 });
+      }
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const exploreEl = document.getElementById('tabExplore');
+      const rankingEl = document.getElementById('tabRanking');
+      const navExplore = document.getElementById('navExploreBtn');
+      const navRanking = document.getElementById('navRankingBtn');
+
+      if (tab === 'explore') {
+        exploreEl.classList.remove('hidden');
+        rankingEl.classList.add('hidden');
+        navExplore.className = 'flex items-center justify-center gap-2 py-2 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[12px] font-bold transition';
+        navRanking.className = 'flex items-center justify-center gap-2 py-2 rounded-xl bg-slate-900/70 text-slate-400 border border-slate-800 text-[12px] font-semibold hover:text-white transition';
+        if (mapInstance) {
+          setTimeout(() => mapInstance.invalidateSize(), 120);
+        }
+      } else {
+        exploreEl.classList.add('hidden');
+        rankingEl.classList.remove('hidden');
+        navRanking.className = 'flex items-center justify-center gap-2 py-2 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[12px] font-bold transition';
+        navExplore.className = 'flex items-center justify-center gap-2 py-2 rounded-xl bg-slate-900/70 text-slate-400 border border-slate-800 text-[12px] font-semibold hover:text-white transition';
+        renderRankingList();
+      }
+    }
+
+    function bindEvents() {
+      // Search input & autocomplete
+      const searchInput = document.getElementById('searchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      const searchDropdown = document.getElementById('searchDropdown');
+
+      searchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderSearchDropdown(state.searchQuery);
+      });
+
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const first = searchDropdown.querySelector('.search-item');
+          if (first) {
+            first.click();
+          }
+        }
+      });
+
+      clearBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        state.searchQuery = '';
+        renderSearchDropdown('');
+        searchInput.focus();
+      });
+
+      searchDropdown.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-pick-resort]');
+        if (!btn) return;
+        const id = btn.dataset.pickResort;
+        searchInput.value = '';
+        state.searchQuery = '';
+        renderSearchDropdown('');
+        selectResort(id, true);
+        const r = RESORTS.find((x) => x.id === id);
+        if (r) showToast(`已切換至 ${r.nameZh}`);
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#searchDropdown') && !e.target.closest('#searchInput')) {
+          searchDropdown.classList.add('hidden');
+        }
+      });
+
+      // Region filter pills
+      document.getElementById('regionPills').addEventListener('click', (e) => {
+        const pill = e.target.closest('[data-region]');
+        if (!pill) return;
+        state.activeRegion = pill.dataset.region;
+        renderRegionPills();
+        updateMapMarkers();
+        if (state.activeTab === 'ranking') {
+          renderRankingList();
+        }
+        const filtered = getFilteredResorts();
+        if (filtered.length > 0 && mapInstance) {
+          const bounds = L.latLngBounds(filtered.map((r) => [r.lat, r.lng]));
+          mapInstance.flyToBounds(bounds.pad(0.25), { maxZoom: 9, duration: 0.7 });
+        } else if (state.activeRegion === 'favorites' && filtered.length === 0) {
+          showToast('尚未收藏任何雪場，點擊右上角 ★ 即可加入');
+        }
+      });
+
+      // Map quick jump buttons
+      document.querySelectorAll('.map-jump-btn').forEach((btn) => {
+        btn.addEventListener('click', () => flyToRegionPreset(btn.dataset.zoomRegion));
+      });
+
+      // Map expand/collapse toggle
+      document.getElementById('toggleMapSizeBtn').addEventListener('click', () => {
+        state.mapExpanded = !state.mapExpanded;
+        const mapEl = document.getElementById('japanMap');
+        const labelEl = document.getElementById('mapSizeLabel');
+        mapEl.style.height = state.mapExpanded ? '440px' : '310px';
+        labelEl.textContent = state.mapExpanded ? '縮小地圖' : '放大地圖';
+        setTimeout(() => {
+          if (mapInstance) mapInstance.invalidateSize();
+        }, 320);
+      });
+
+      // Altitude band switcher
+      document.querySelectorAll('.band-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.altitudeBand = btn.dataset.band;
+          document.querySelectorAll('.band-btn').forEach((b) => {
+            const active = b.dataset.band === state.altitudeBand;
+            b.className = active
+              ? 'band-btn py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500 text-slate-950 transition'
+              : 'band-btn py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 transition';
+          });
+          renderSelectedResort();
+          updateMapMarkers();
+        });
+      });
+
+      // Forecast range switcher (7 / 14 / 30 days)
+      document.querySelectorAll('.range-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.forecastRange = Number(btn.dataset.range);
+          document.querySelectorAll('.range-btn').forEach((b) => {
+            const active = Number(b.dataset.range) === state.forecastRange;
+            b.className = active
+              ? 'range-btn px-2 py-1 rounded-md text-[11px] font-semibold bg-sky-500 text-slate-950 transition'
+              : 'range-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-400 transition';
+          });
+          renderSelectedResort();
+        });
+      });
+
+      // Calendar vs List view mode switcher
+      document.querySelectorAll('.view-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.detailViewMode = btn.dataset.view;
+          document.querySelectorAll('.view-mode-btn').forEach((b) => {
+            const active = b.dataset.view === state.detailViewMode;
+            b.className = active
+              ? 'view-mode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-500 text-slate-950 transition'
+              : 'view-mode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-400 transition';
+          });
+          const calEl = document.getElementById('calendarView');
+          const listEl = document.getElementById('listView');
+          if (state.detailViewMode === 'calendar') {
+            calEl.classList.remove('hidden');
+            listEl.classList.add('hidden');
+          } else {
+            calEl.classList.add('hidden');
+            listEl.classList.remove('hidden');
+          }
+        });
+      });
+
+      // Click day in calendar or list
+      document.getElementById('calendarGrid').addEventListener('click', (e) => {
+        const cell = e.target.closest('[data-day-idx]');
+        if (!cell) return;
+        state.selectedDayIndex = Number(cell.dataset.dayIdx);
+        renderSelectedResort();
+      });
+
+      document.getElementById('listView').addEventListener('click', (e) => {
+        const row = e.target.closest('[data-day-idx]');
+        if (!row) return;
+        state.selectedDayIndex = Number(row.dataset.dayIdx);
+        renderSelectedResort();
+      });
+
+      // Favorite toggle
+      document.getElementById('favoriteBtn').addEventListener('click', () => {
+        const id = state.selectedResortId;
+        const idx = state.favorites.indexOf(id);
+        if (idx >= 0) {
+          state.favorites.splice(idx, 1);
+          showToast('已從收藏移除');
+        } else {
+          state.favorites.push(id);
+          showToast('已加入收藏雪場 ★');
+        }
+        saveFavorites();
+        renderRegionPills();
+        renderSelectedResort();
+      });
+
+      // Light / Dark theme toggle
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
+        applyTheme(nextTheme);
+        renderSelectedResort();
+        showToast(nextTheme === 'light' ? '已切換為淺色模式' : '已切換為深色模式');
+      });
+
+      // Refresh live Open-Meteo button
+      document.getElementById('refreshLiveBtn').addEventListener('click', () => {
+        const resort = RESORTS.find((r) => r.id === state.selectedResortId);
+        if (resort) {
+          showToast('正在重新同步即時降雪資料...');
+          fetchLiveOpenMeteo(resort, true);
+        }
+      });
+
+      // Bottom navigation
+      document.getElementById('navExploreBtn').addEventListener('click', () => switchTab('explore'));
+      document.getElementById('navRankingBtn').addEventListener('click', () => switchTab('ranking'));
+
+      // Ranking sort & click
+      document.querySelectorAll('.sort-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.rankingSort = btn.dataset.sort;
+          document.querySelectorAll('.sort-btn').forEach((b) => {
+            const active = b.dataset.sort === state.rankingSort;
+            b.className = active
+              ? 'sort-btn py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500 text-slate-950 transition'
+              : 'sort-btn py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 transition';
+          });
+          renderRankingList();
+        });
+      });
+
+      document.getElementById('rankingList').addEventListener('click', (e) => {
+        const row = e.target.closest('[data-jump-resort]');
+        if (!row) return;
+        selectResort(row.dataset.jumpResort, true);
+      });
+    }
+
+    // =========================================================================
+    // 8. BOOTSTRAP
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      applyTheme(state.theme);
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+      initAllForecasts();
+      renderRegionPills();
+      initMap();
+      bindEvents();
+      selectResort('gala-yuzawa', false);
+    });
+  </script>
+</body>
+</html>
